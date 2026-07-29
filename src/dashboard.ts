@@ -48,6 +48,14 @@ export class Dashboard {
     return this.panel !== undefined;
   }
 
+  async refreshStatusBar(): Promise<void> {
+    const { projects } = await discoverWorkspace(this.getConfig().projects, this.getInstalledExtensions(), {
+      includeSuggestions: false
+    });
+    this.lastProjects = projects;
+    this.updateStatusBar(projects);
+  }
+
   open(): void {
     if (this.panel) {
       this.panel.reveal(vscode.ViewColumn.One);
@@ -167,13 +175,7 @@ export class Dashboard {
     }
 
     const config = this.getConfig();
-    const installedExtensions = new Map<string, InstalledExtensionInfo>(
-      vscode.extensions.all.map((extension) => [
-        extension.id.toLowerCase(),
-        { version: typeof extension.packageJSON?.version === "string" ? extension.packageJSON.version : undefined }
-      ])
-    );
-    const { projects, suggestions } = await discoverWorkspace(config.projects, installedExtensions, {
+    const { projects, suggestions } = await discoverWorkspace(config.projects, this.getInstalledExtensions(), {
       includeSuggestions: this.activeTab === "suggestions-view"
     });
     if (!this.panel) {
@@ -186,6 +188,15 @@ export class Dashboard {
     const agentSessionStates = await readAgentSessionStates(os.homedir(), projects);
     this.panel.webview.html = renderDashboard(projects, suggestions, this.nextRefreshAt, agentSessionStates);
     this.startTimer();
+  }
+
+  private getInstalledExtensions(): Map<string, InstalledExtensionInfo> {
+    return new Map(
+      vscode.extensions.all.map((extension) => [
+        extension.id.toLowerCase(),
+        { version: typeof extension.packageJSON?.version === "string" ? extension.packageJSON.version : undefined }
+      ])
+    );
   }
 
   private updateStatusBar(projects: Project[]): void {
@@ -1615,9 +1626,9 @@ function renderTodoSummary(todo: TodoSummary, projectPath: string): string {
   }
   const todoPath = path.join(projectPath, "TODO.md");
   if (todo.total === 0) {
-    return `<a class="inline-link" href="#" data-command="openFile" data-path="${escapeAttr(todoPath)}">0 checklist items</a>`;
+    return `<button class="inline-link" data-command="openFile" data-path="${escapeAttr(todoPath)}">0 checklist items</button>`;
   }
-  return `<a class="inline-link" href="#" data-command="openFile" data-path="${escapeAttr(todoPath)}">${todo.completed}/${todo.total} complete</a>`;
+  return `<button class="inline-link" data-command="openFile" data-path="${escapeAttr(todoPath)}">${todo.completed}/${todo.total} complete</button>`;
 }
 
 function emptyTodoSummary(): TodoSummary {

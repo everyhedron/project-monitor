@@ -2,7 +2,7 @@
   "name": "hedron-project-monitor",
   "displayName": "Hedron Project Monitor",
   "description": "VS Code dashboard for monitoring local project folders, serving status, Git state, TODOs, and extension publishing state.",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "publisher": "everyhedron",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -21,6 +21,7 @@
     "Other"
   ],
   "activationEvents": [
+    "onStartupFinished",
     "onWebviewPanel:projectMonitor.dashboard"
   ],
   "main": "./out/extension.js",

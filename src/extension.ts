@@ -24,9 +24,12 @@ export function activate(context: vscode.ExtensionContext): void {
         config = readConfig();
         dashboard.restartTimer();
         void dashboard.refresh();
+        void dashboard.refreshStatusBar();
       }
     })
   );
+
+  void dashboard.refreshStatusBar();
 }
 
 export function deactivate(): void {
