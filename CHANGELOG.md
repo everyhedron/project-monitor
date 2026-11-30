@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Removed configured project paths automatically when their folders no longer exist.
+- Queued a follow-up refresh when Suggestions is opened during an in-progress refresh.
+
 ## 0.0.3
 
 - Fixed TODO summary links so opening TODO.md does not scroll the dashboard back to the top.

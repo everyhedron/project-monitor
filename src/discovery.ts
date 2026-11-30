@@ -35,6 +35,7 @@ const ignoredChildNames = new Set([
 export type DiscoveryResult = {
   projects: Project[];
   suggestions: Suggestion[];
+  missingProjectPaths: string[];
 };
 
 export type DiscoveryOptions = {
@@ -63,7 +64,23 @@ export async function discoverWorkspace(
   installedExtensions = new Map<string, InstalledExtensionInfo>(),
   options: DiscoveryOptions = {}
 ): Promise<DiscoveryResult> {
-  const canonicalPaths = [...new Set(await Promise.all(projectPaths.map(canonicalize)))];
+  const resolvedPaths = await Promise.all(
+    projectPaths.map(async (configuredPath) => {
+      const canonicalPath = await canonicalize(configuredPath);
+      return {
+        configuredPath,
+        canonicalPath,
+        exists: await isDirectoryPath(canonicalPath)
+      };
+    })
+  );
+  const canonicalPaths = [
+    ...new Set(resolvedPaths.filter((entry) => entry.exists).map((entry) => entry.canonicalPath))
+  ];
+  const suggestionSeedPaths = [...new Set(resolvedPaths.map((entry) => entry.canonicalPath))];
+  const missingProjectPaths = resolvedPaths
+    .filter((entry) => !entry.exists)
+    .map((entry) => entry.configuredPath);
   const trackedSet = new Set(canonicalPaths);
   const [listeners, serviceRefsByProject] = await Promise.all([
     listListeningProcesses(),
@@ -81,12 +98,13 @@ export async function discoverWorkspace(
   const includeSuggestions = options.includeSuggestions === true;
   const [nginxSuggestions, siblingSuggestions] = await Promise.all([
     applyNginxRoutes(nginxRoutes, projects, trackedSet, listeners, includeSuggestions),
-    includeSuggestions ? findSiblingSuggestions(canonicalPaths, trackedSet) : Promise.resolve([])
+    includeSuggestions ? findSiblingSuggestions(suggestionSeedPaths, trackedSet) : Promise.resolve([])
   ]);
 
   return {
     projects,
-    suggestions: dedupeSuggestions([...siblingSuggestions, ...nginxSuggestions])
+    suggestions: dedupeSuggestions([...siblingSuggestions, ...nginxSuggestions]),
+    missingProjectPaths
   };
 }
 
@@ -595,6 +613,18 @@ async function isDirectoryEntry(dirent: Dirent, fullPath: string): Promise<boole
     return stats.isDirectory();
   } catch (error) {
     logWarningOnce(`symlink-dir:${fullPath}`, `Unable to inspect symlink target ${fullPath}.`, error);
+    return false;
+  }
+}
+
+async function isDirectoryPath(targetPath: string): Promise<boolean> {
+  try {
+    return (await fs.stat(targetPath)).isDirectory();
+  } catch (error) {
+    if (!isMissingPathError(error)) {
+      logWarningOnce(`project-dir:${targetPath}`, `Unable to inspect configured project path ${targetPath}.`, error);
+      return true;
+    }
     return false;
   }
 }

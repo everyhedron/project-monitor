@@ -15,6 +15,8 @@ Open the dashboard with `Project Monitor: Open Dashboard`.
 - VS Code extension package status, installed Marketplace version comparison, and local VSIX package links.
 - Codex and Claude terminal actions that reuse matching existing sessions when available.
 - Background refresh with a configurable interval and a status bar summary.
+- Automatic removal of configured paths whose folders no longer exist.
+- Sibling-project suggestions that complete reliably when opened during another refresh.
 
 ## Configuration
 

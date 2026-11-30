@@ -1,3 +1,4 @@
 This extension is already published. When rebuilding, use SemVer, maintain the CHANGELOG, and track the currently published version. If our changes can be folded into a recent unpublished version, merge them there instead of creating a new version.
 - [x] when i click on the todo.md link, the viewport snaps back to the top.
 - [x] the extension does not automatically appear in the status bar on load. agent monitor does, so we can probably reference that
+- [ ] Decouple background project discovery from dashboard rendering. Use one coordinator and centralized refresh clock to scan once, cache the latest result, and update the status bar. Opening the dashboard should immediately render cached data or a complete placeholder UI, while its countdown follows the coordinator's next-refresh timestamp without starting a separate scan or timer.

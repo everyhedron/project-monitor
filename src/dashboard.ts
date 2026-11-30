@@ -30,6 +30,7 @@ type AgentSessionState = {
 export class Dashboard {
   private panel: vscode.WebviewPanel | undefined;
   private refreshInFlight: Promise<void> | undefined;
+  private refreshQueued = false;
   private activeTab = "projects-view";
   private timer: NodeJS.Timeout | undefined;
   private nextRefreshAt = 0;
@@ -49,9 +50,10 @@ export class Dashboard {
   }
 
   async refreshStatusBar(): Promise<void> {
-    const { projects } = await discoverWorkspace(this.getConfig().projects, this.getInstalledExtensions(), {
+    const { projects, missingProjectPaths } = await discoverWorkspace(this.getConfig().projects, this.getInstalledExtensions(), {
       includeSuggestions: false
     });
+    await this.removeMissingProjects(missingProjectPaths);
     this.lastProjects = projects;
     this.updateStatusBar(projects);
   }
@@ -92,6 +94,7 @@ export class Dashboard {
         if (this.panel === panel) {
           this.panel = undefined;
         }
+        this.refreshQueued = false;
         this.refreshInFlight = undefined;
         this.stopTimer();
       },
@@ -116,10 +119,11 @@ export class Dashboard {
       return;
     }
     if (this.refreshInFlight) {
+      this.refreshQueued = true;
       return this.refreshInFlight;
     }
 
-    this.refreshInFlight = this.refreshNow();
+    this.refreshInFlight = this.runRefreshQueue();
     try {
       await this.refreshInFlight;
     } catch (error) {
@@ -131,6 +135,13 @@ export class Dashboard {
         this.startTimer();
       }
     }
+  }
+
+  private async runRefreshQueue(): Promise<void> {
+    do {
+      this.refreshQueued = false;
+      await this.refreshNow();
+    } while (this.panel && this.refreshQueued);
   }
 
   restartTimer(): void {
@@ -175,9 +186,10 @@ export class Dashboard {
     }
 
     const config = this.getConfig();
-    const { projects, suggestions } = await discoverWorkspace(config.projects, this.getInstalledExtensions(), {
+    const { projects, suggestions, missingProjectPaths } = await discoverWorkspace(config.projects, this.getInstalledExtensions(), {
       includeSuggestions: this.activeTab === "suggestions-view"
     });
+    await this.removeMissingProjects(missingProjectPaths);
     if (!this.panel) {
       return;
     }
@@ -188,6 +200,13 @@ export class Dashboard {
     const agentSessionStates = await readAgentSessionStates(os.homedir(), projects);
     this.panel.webview.html = renderDashboard(projects, suggestions, this.nextRefreshAt, agentSessionStates);
     this.startTimer();
+  }
+
+  private async removeMissingProjects(missingProjectPaths: string[]): Promise<void> {
+    if (missingProjectPaths.length === 0) {
+      return;
+    }
+    await removeProjects(missingProjectPaths);
   }
 
   private getInstalledExtensions(): Map<string, InstalledExtensionInfo> {
@@ -1068,7 +1087,7 @@ function renderDashboard(
     <header>
       <div>
         <h1>Project Monitor</h1>
-        <div class="summary"><span id="selection-summary">0 selected.</span> <span class="tracked-count" title="${escapeAttr(statusTooltip)}">${projects.length} tracked</span>. <span id="refresh-countdown" data-next-refresh-at="${nextRefreshAt}">Refreshing in ${Math.max(1, Math.ceil((nextRefreshAt - Date.now()) / 1000))}s</span>.</div>
+        <div class="summary"><span id="selection-summary">0 selected.</span> <span class="tracked-count" title="${escapeAttr(statusTooltip)}">${projects.length} tracked</span>. <span id="refresh-countdown" data-next-refresh-at="${nextRefreshAt}" data-server-now="${Date.now()}">Refreshing in ${Math.max(1, Math.ceil((nextRefreshAt - Date.now()) / 1000))}s</span>.</div>
       </div>
       <div class="header-actions">
         <input type="search" id="project-search" class="search-input" placeholder="Search projects..." aria-label="Search projects by name">
@@ -1140,6 +1159,8 @@ function renderDashboard(
     const pendingOperations = new Map(persistedState.pendingOperations || []);
     const refreshCountdown = document.getElementById("refresh-countdown");
     const nextRefreshAt = Number(refreshCountdown?.dataset.nextRefreshAt || 0);
+    const serverNow = Number(refreshCountdown?.dataset.serverNow || 0);
+    const serverClockOffsetMs = serverNow ? serverNow - Date.now() : 0;
 
     function showLoading(button) {
       if (button.classList.contains("is-loading")) {
@@ -1234,7 +1255,7 @@ function renderDashboard(
         return;
       }
 
-      const remainingMs = nextRefreshAt - Date.now();
+      const remainingMs = nextRefreshAt - (Date.now() + serverClockOffsetMs);
       if (remainingMs <= 0) {
         refreshCountdown.textContent = "Refreshing...";
         return;
